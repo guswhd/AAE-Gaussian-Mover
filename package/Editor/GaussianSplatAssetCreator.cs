@@ -244,7 +244,7 @@ namespace GaussianSplatting.Editor
             }
             return result;
         }
-
+        //gaussian splat asset 생성 
         unsafe void CreateAsset()
         {
             m_ErrorMessage = null;
@@ -337,10 +337,11 @@ namespace GaussianSplatting.Editor
             EditorUtility.DisplayProgressBar(kProgressTitle, "Saving assets", 0.99f);
             AssetDatabase.SaveAssets();
             EditorUtility.ClearProgressBar();
-
+            //asset 파일 저장
             Selection.activeObject = savedAsset;
         }
 
+        //point cloud 데이터 읽는 함수
         unsafe NativeArray<InputSplatData> LoadPLYSplatFile(string plyPath)
         {
             NativeArray<InputSplatData> data = default;
@@ -450,7 +451,7 @@ namespace GaussianSplatting.Editor
                 return a.Item2 - b.Item2;
             }
         }
-
+        //Z-order
         static void ReorderMorton(NativeArray<InputSplatData> splatData, float3 boundsMin, float3 boundsMax)
         {
             ReorderMortonJob order = new ReorderMortonJob
@@ -515,7 +516,7 @@ namespace GaussianSplatting.Editor
             EditorUtility.DisplayProgressBar(kProgressTitle, $"Cluster SHs ({val:P0})", 0.2f + val * 0.5f);
             return true;
         }
-
+        //SH 데이터 클러스터링해서 데이터 크기 줄이기
         static unsafe void ClusterSHs(NativeArray<InputSplatData> splatData, GaussianSplatAsset.SHFormat format, out NativeArray<GaussianSplatAsset.SHTableItemFloat16> shs, out NativeArray<int> shIndices)
         {
             shs = default;
@@ -584,22 +585,30 @@ namespace GaussianSplatting.Editor
                 splatData[index] = splat;
             }
         }
-
+        //데이터 선형화해서 필요한 형식에 맞게 변환
         static void LinearizeData(NativeArray<InputSplatData> splatData)
         {
+            // LinearizeDataJob 생성
             LinearizeDataJob job = new LinearizeDataJob();
+            // 작업에 입력 데이터 전달
             job.splatData = splatData;
+            // 작업을 스케줄링하여 실행 후 완료될 때까지 대기
             job.Schedule(splatData.Length, 4096).Complete();
         }
 
+        // 병렬로 실행되는 작업을 컴파일하여 최적화
         [BurstCompile]
         struct CalcChunkDataJob : IJobParallelFor
         {
+            // 입력 데이터 배열
             [NativeDisableParallelForRestriction] public NativeArray<InputSplatData> splatData;
+            // 출력 데이터 배열
             public NativeArray<GaussianSplatAsset.ChunkInfo> chunks;
 
+            // 각 chunk에 대한 작업 실행
             public void Execute(int chunkIdx)
             {
+                // chunk 내의 데이터 범위 계산을 위한 변수 초기화
                 float3 chunkMinpos = float.PositiveInfinity;
                 float3 chunkMinscl = float.PositiveInfinity;
                 float4 chunkMincol = float.PositiveInfinity;
@@ -609,20 +618,21 @@ namespace GaussianSplatting.Editor
                 float4 chunkMaxcol = float.NegativeInfinity;
                 float3 chunkMaxshs = float.NegativeInfinity;
 
+                // chunk 내의 시작과 끝 인덱스 계산
                 int splatBegin = math.min(chunkIdx * GaussianSplatAsset.kChunkSize, splatData.Length);
                 int splatEnd = math.min((chunkIdx + 1) * GaussianSplatAsset.kChunkSize, splatData.Length);
 
-                // calculate data bounds inside the chunk
+                // chunk 내의 데이터 범위 계산
                 for (int i = splatBegin; i < splatEnd; ++i)
                 {
                     InputSplatData s = splatData[i];
 
-                    // transform scale to be more uniformly distributed
+                    // 데이터 변환: 크기(scale)와 투명도(opacity)를 변환
                     s.scale = math.pow(s.scale, 1.0f / 8.0f);
-                    // transform opacity to be more unformly distributed
                     s.opacity = GaussianUtils.SquareCentered01(s.opacity);
                     splatData[i] = s;
 
+                    // 최소/최대 값 계산
                     chunkMinpos = math.min(chunkMinpos, s.pos);
                     chunkMinscl = math.min(chunkMinscl, s.scale);
                     chunkMincol = math.min(chunkMincol, new float4(s.dc0, s.opacity));
@@ -662,7 +672,7 @@ namespace GaussianSplatting.Editor
                     chunkMaxshs = math.max(chunkMaxshs, s.shF);
                 }
 
-                // store chunk info
+                // chunk 정보 저장
                 GaussianSplatAsset.ChunkInfo info = default;
                 info.posX = new float2(chunkMinpos.x, chunkMaxpos.x);
                 info.posY = new float2(chunkMinpos.y, chunkMaxpos.y);
@@ -679,10 +689,11 @@ namespace GaussianSplatting.Editor
                 info.shB = math.f32tof16(chunkMinshs.z) | (math.f32tof16(chunkMaxshs.z) << 16);
                 chunks[chunkIdx] = info;
 
-                // adjust data to be 0..1 within chunk bounds
+                // adjust data to be 0..1 within chunk bounds, 데이터를 chunk 내의 최소/최대 값으로 정규화
                 for (int i = splatBegin; i < splatEnd; ++i)
                 {
                     InputSplatData s = splatData[i];
+                    // 위치(pos), 크기(scale), 색상 및 투명도(col), SH 값들을 정규화
                     s.pos = ((float3)s.pos - chunkMinpos) / (chunkMaxpos - chunkMinpos);
                     s.scale = ((float3)s.scale - chunkMinscl) / (chunkMaxscl - chunkMinscl);
                     s.dc0 = ((float3)s.dc0 - chunkMincol.xyz) / (chunkMaxcol.xyz - chunkMincol.xyz);
@@ -826,6 +837,23 @@ namespace GaussianSplatting.Editor
             }
         }
 
+        // [BurstCompile]
+        // struct CreatePositionsDataJob : IJobParallelFor
+        // {
+        //     [ReadOnly] public NativeArray<InputSplatData> m_Input;
+        //     public GaussianSplatAsset.VectorFormat m_Format;
+        //     public int m_FormatSize;
+        //     [NativeDisableParallelForRestriction] public NativeArray<byte> m_Output;
+
+        //     public unsafe void Execute(int index)
+        //     {
+        //         // 현재 인덱스에 대한 출력 포인터를 계산합니다.
+        //         byte* outputPtr = (byte*) m_Output.GetUnsafePtr() + index * m_FormatSize;
+        //         // 현재 인덱스의 입력 데이터에서 위치 정보를 가져와서 지정된 형식으로 인코딩하여 출력합니다.
+        //         EmitEncodedVector(m_Input[index].pos, outputPtr, m_Format);
+        //     }
+        // }
+
         [BurstCompile]
         struct CreatePositionsDataJob : IJobParallelFor
         {
@@ -836,11 +864,30 @@ namespace GaussianSplatting.Editor
 
             public unsafe void Execute(int index)
             {
-                byte* outputPtr = (byte*) m_Output.GetUnsafePtr() + index * m_FormatSize;
+                
+                // 현재 인덱스에 대한 출력 포인터를 계산합니다.
+                byte* outputPtr = (byte*)m_Output.GetUnsafePtr() + index * m_FormatSize;
+                // 현재 인덱스의 입력 데이터에서 위치 정보를 가져와서 지정된 형식으로 인코딩하여 출력합니다.
                 EmitEncodedVector(m_Input[index].pos, outputPtr, m_Format);
+
+                //m_Input[index].pos를 txt 파일로 저장합니다.
+                if(index<1000){
+                    string filePath = $"Assets\\GaussianAssets\\position_data.txt"; // 파일 경로
+                    WritePosDataToFile(filePath, m_Input[index].pos, outputPtr);
+                }
+                
+            }
+
+            // m_Input[index].pos를 txt 파일로 쓰는 메서드
+            static unsafe void WritePosDataToFile(string filePath, float3 pos, byte* outputPtr)
+            {
+                using (StreamWriter writer = new StreamWriter(filePath, true))
+                {
+                    // float3의 각 요소를 파일에 씁니다.
+                    writer.WriteLine(pos.x+" "+pos.y+" "+pos.z);
+                }
             }
         }
-
         [BurstCompile]
         struct CreateOtherDataJob : IJobParallelFor
         {
@@ -852,6 +899,7 @@ namespace GaussianSplatting.Editor
 
             public unsafe void Execute(int index)
             {
+                // 현재 인덱스에 대한 출력 포인터를 계산합니다.
                 byte* outputPtr = (byte*) m_Output.GetUnsafePtr() + index * m_FormatSize;
 
                 // rotation: 4 bytes

@@ -1,88 +1,54 @@
-# Gaussian Splatting playground in Unity
+# Gaussian Splatting & FFD 기반 실시간 변형 디지털 트윈 구현
 
-SIGGRAPH 2023 had a paper "[**3D Gaussian Splatting for Real-Time Radiance Field Rendering**](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/)" by Kerbl, Kopanas, Leimkühler, Drettakis
-that is really cool! Check out their website, source code repository, data sets and so on. I've decided to try to implement the realtime visualization part (i.e. the one that takes already-produced
-gaussian splat "model" file) in Unity.
+이 프로젝트는 Unity 환경에서 **가우시안 스플래팅(Gaussian Splatting)**으로 렌더링된 3D 객체를 **FFD(Free-Form Deformation)** 기술과 **인공지능(AI)**을 결합하여 실시간으로 변형시키는 디지털 트윈(Digital Twin) 구현을 목표로 합니다.
 
-![Screenshot](/docs/Images/shotOverview.jpg?raw=true "Screenshot")
+전남대학교 학사학위논문 "[Gaussian Splatting을 이용한 Free Form Deformation 기반 Digital Twin 구현](Gaussian%20Splatting%EC%9D%84%20%EC%9D%B4%EC%9A%A9%ED%95%9C%20FFD%20%EA%B8%B0%EB%B0%98%20Digital%20twin%20%EA%B5%AC%ED%98%84.pdf)"의 연구 결과물입니다.
 
-Everything in this repository is based on that "OG" gaussian splatting paper. Towards end of 2023, there's a ton of
-[new gaussian splatting research](https://github.com/MrNeRF/awesome-3D-gaussian-splatting) coming out; _none_ of that is in this project.
+##  프로젝트 목표
 
-Status as of 2023 December is that I'm not planning on any significant further developments.
+기존의 물리 시뮬레이션 기반 디지털 트윈과 달리, 본 프로젝트는 다음 기술들을 활용하여 **데이터 기반(Data-driven)**의 실시간 변형 디지털 트윈을 구현하고자 했습니다.
 
-## Usage
+1.  **사실적인 렌더링**: Gaussian Splatting을 사용하여 빠르고 사실적인 3D 환경을 구축합니다.
+2.  **자유로운 변형**: FFD(Free-Form Deformation)를 가우시안 스플랫에 적용하여, 메쉬(Mesh)가 없는 객체를 부드럽게 변형시킵니다.
+3.  **실시간 상호작용**: Depth 카메라(Azure Kinect)로 실제 객체의 변형을 실시간으로 인식합니다.
+4.  **AI 기반 예측**: AI 모델(Adversarial Autoencoder)이 실시간 포인트 클라우드 데이터를 입력받아, 그에 상응하는 가우시안 스플랫의 변형 형태를 예측하고 렌더링합니다.
 
-:warning: Note: this is all _**a toy**_ that I'm just playing around with. If you file bugs or feature requests, I will most likely just ignore them. I told you so! :warning:
+##  핵심 기술
 
-Download or clone this repository and open `projects/GaussianExample` as a Unity project (I use Unity 2022.3, other versions might also work).
-Note that the project requires DX12 or Vulkan on Windows, i.e. **DX11 will not work**. This is **not tested at all on mobile/web**, and probably
-does not work there.
+-   **렌더링 및 로직**: Unity, C#
+-   **3D 표현**: 3D Gaussian Splatting
+-   **변형 기술**: FFD (Free-Form Deformation)
+-   **AI 모델**: AAE (Adversarial Autoencoder)
+-   **AI 개발**: Python, PyTorch
+-   **실시간 데이터 획득**: Azure Kinect DK
 
-<img align="right" src="docs/Images/shotAssetCreator.png" width="250px">
+## ⚙️ 시스템 아키텍처
 
-Next up, **create some GaussianSplat assets**: open `Tools -> Gaussian Splats -> Create GaussianSplatAsset` menu within Unity.
-In the dialog, point `Input PLY File` to your Gaussian Splat file (note that it has to be a gaussian splat PLY file, not some 
-other PLY file. E.g. in the official paper models, the correct files are under `point_cloud/iteration_*/point_cloud.ply`).
-Optionally there can be `cameras.json` next to it or somewhere in parent folders.
+1.  **학습 데이터 생성**:
+    -   `COLMAP`과 같은 SfM(Structure from Motion) 툴을 사용해 실제 객체의 이미지로부터 3D 가우시안 스플랫 데이터(`.ply`)를 생성합니다.
+    -   Unity 에디터에서 이 데이터에 FFD를 적용하여 수만 가지의 변형 데이터셋을 구축합니다.
+2.  **AI 모델 학습**:
+    -   생성된 변형 데이터셋을 AAE 모델에 학습시켜, '특정 변형'과 '가우시안 스플랫의 상태' 간의 관계를 학습시킵니다.
+3.  **실시간 디지털 트윈 구현**:
+    -   Azure Kinect로 실제 객체의 변형을 실시간 포인트 클라우드로 캡처합니다.
+    -   캡처된 데이터를 학습된 AI 모델(ONNX 형식)에 입력합니다.
+    -   AI 모델은 현재 변형에 가장 적합한 가우시안 스플랫의 형태를 추론하여 출력합니다.
+    -   Unity는 이 결과를 받아 실시간으로 화면에 렌더링합니다.
 
-Pick desired compression options and output folder, and press "Create Asset" button. The compression even at "very low" quality setting is decently usable, e.g. 
-this capture at Very Low preset is under 8MB of total size (click to see the video): \
-[![Watch the video](https://img.youtube.com/vi/iccfV0YlWVI/0.jpg)](https://youtu.be/iccfV0YlWVI)
+##  주요 기능 및 현황
 
-If everything was fine, there should be a GaussianSplat asset that has several data files next to it.
+-   **성공**:
+    -   Unity 내에서 가우시안 스플랫을 FFD 제어점을 통해 실시간으로 부드럽게 변형시키는 기능을 안정적으로 구현했습니다.
+    -   AAE 모델이 FFD로 생성된 가우시안 스플랫 데이터의 형태를 성공적으로 학습하고 복원(Reconstruction)하는 것을 확인했습니다.
 
-Since the gaussian splat models are quite large, I have not included any in this Github repo. The original
-[paper github page](https://github.com/graphdeco-inria/gaussian-splatting) has a a link to
-[14GB zip](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/datasets/pretrained/models.zip) of their models.
+-   **한계 및 현재 상태**:
+    -   **핵심 목표 실패**: AI 모델이 **실제 Kinect 포인트 클라우드 데이터**를 입력받았을 때, 그에 맞는 **가우시안 스플랫 형태로 변환하는 데 실패**했습니다.
+    -   **원인**: 학습 데이터(이상적, 정제됨)와 실제 데이터(노이즈, 불안정성) 간의 차이가 커서 AI가 올바른 예측을 하지 못했습니다.
+    -   따라서 현재 프로젝트는 **실시간 디지털 트윈으로 완전하게 동작하지는 않습니다.**
 
+##  향후 과제
 
-In the game object that has a `GaussianSplatRenderer` script, **point the Asset field to** one of your created assets.
-There are various controls on the script to debug/visualize the data, as well as a slider to move game camera into one of asset's camera
-locations.
+-   **데이터셋 개선**: 더 다양하고 방대한 양의 변형 데이터를 생성하고, 실제 데이터의 노이즈를 줄이는 전처리 과정을 도입해야 합니다.
+-   **AI 모델 고도화**: 포인트 클라우드와 가우시안 스플랫 간의 관계를 더 잘 학습할 수 있는 새로운 모델 구조(예: Attention 메커니즘)를 연구해야 합니다.
+-   **성능 최적화**: 데이터 업데이트 및 렌더링 파이프라인에 GPU 병렬 처리 기법을 적용하여 실시간 상호작용 성능을 100ms 이내로 개선해야 합니다.
 
-The rendering takes game object transformation matrix into account; the official gaussian splat models seem to be all rotated by about
--160 degrees around X axis, and mirrored around Z axis, so in the sample scene the object has such a transform set up.
-
-Additional documentation:
-
-* [Render Pipeline Integration](/docs/render-pipeline-integration.md)
-* [Editing Splats](/docs/splat-editing.md)
-
-_That's it!_
-
-
-## Write-ups
-
-My own blog posts about all this:
-* [Gaussian Splatting is pretty cool!](https://aras-p.info/blog/2023/09/05/Gaussian-Splatting-is-pretty-cool/) (2023 Sep 5)
-* [Making Gaussian Splats smaller](https://aras-p.info/blog/2023/09/13/Making-Gaussian-Splats-smaller/) (2023 Sep 13)
-* [Making Gaussian Splats more smaller](https://aras-p.info/blog/2023/09/27/Making-Gaussian-Splats-more-smaller/) (2023 Sep 27)
-* [Gaussian Explosion](https://aras-p.info/blog/2023/12/08/Gaussian-explosion/) (2023 Dec 8)
-
-## Performance numbers:
-
-"bicycle" scene from the paper, with 6.1M splats and first camera in there, rendering at 1200x797 resolution,
-at "Medium" asset quality level (282MB asset file):
-
-* Windows (NVIDIA RTX 3080 Ti):
-  * Official SBIR viewer: 7.4ms (135FPS). 4.8GB VRAM usage.
-  * Unity, DX12 or Vulkan: 6.8ms (147FPS) - 4.5ms rendering, 1.1ms sorting, 0.8ms splat view calc. 1.3GB VRAM usage.
-* Mac (Apple M1 Max):
-  * Unity, Metal: 21.5ms (46FPS).
-
-Besides the gaussian splat asset that is loaded into GPU memory, currently this also needs about 48 bytes of GPU memory
-per splat (for sorting, caching view dependent data etc.).
-
-
-## License and External Code Used
-
-The code I wrote for this is under MIT license. The project also uses several 3rd party libraries:
-
-- [zanders3/json](https://github.com/zanders3/json), MIT license, (c) 2018 Alex Parker.
-- "DeviceRadixSort" GPU sorting code contributed by Thomas Smith ([#82](https://github.com/aras-p/UnityGaussianSplatting/pull/82)).
-
-However, keep in mind that the [license of the original paper implementation](https://github.com/graphdeco-inria/gaussian-splatting/blob/main/LICENSE.md)
-says that the official _training_ software for the Gaussian Splats is for educational / academic / non-commercial
-purpose; commercial usage requires getting license from INRIA. That is: even if this viewer / integration
-into Unity is just "MIT license", you need to separately consider *how* did you get your Gaussian Splat PLY files.

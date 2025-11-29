@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 
 using System;
+using System.IO;
 using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using Unity.Profiling;
 using Unity.Profiling.LowLevel;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using System.Diagnostics;
 
 namespace GaussianSplatting.Runtime
 {
@@ -230,13 +233,17 @@ namespace GaussianSplatting.Runtime
         [Range(1.0f,15.0f)] public float m_PointDisplaySize = 3.0f;
 
         public GaussianCutout[] m_Cutouts;
-
         public Shader m_ShaderSplats;
         public Shader m_ShaderComposite;
         public Shader m_ShaderDebugPoints;
         public Shader m_ShaderDebugBoxes;
+        
+        
+
+
         [Tooltip("Gaussian splatting compute shader")]
         public ComputeShader m_CSSplatUtilities;
+
 
         int m_SplatCount; // initially same as asset splat count, but editing can change this
         GraphicsBuffer m_GpuSortDistances;
@@ -272,6 +279,8 @@ namespace GaussianSplatting.Runtime
         Hash128 m_PrevHash;
 
         static readonly ProfilerMarker s_ProfSort = new(ProfilerCategory.Render, "GaussianSplat.Sort", MarkerFlags.SampleGPU);
+
+        
 
         internal static class Props
         {
@@ -603,16 +612,109 @@ namespace GaussianSplatting.Runtime
             cmd.EndSample(s_ProfSort);
         }
 
+        /*void ModifyDataOnUpKey()
+        {
+            try
+            {
+                // point_cloud (1)_pos.bytes 파일을 엽니다.
+                using (FileStream fs = new FileStream("F:\\UnityGaussianSplatting\\projects\\GaussianExample\\Assets\\GaussianAssets\\" + m_bytesFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite))
+                {
+                    fs.Seek(m_offSet, SeekOrigin.Begin);
+
+
+                    for (int i = 0; i < m_dataSize; i += 4)
+                    {
+                        ModifyFloatData(floatData, i / 4, 1);
+
+                        // 수정된 실수를 다시 바이트 배열로 변환합니다.
+                        byte[] newData = BitConverter.GetBytes(floatData[i / 4]);
+
+                        // 파일의 해당 위치에 수정된 데이터를 씁니다.
+                        fs.Seek(m_offSet + i, SeekOrigin.Begin);
+                        fs.Write(newData, 0, 4);
+                    }
+                    fs.Flush();
+
+                }
+                AssetDatabase.Refresh();
+                Debug.Log("Data modified successfully.");
+
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("An error occurred while modifying data: " + ex.Message);
+            }
+        }
+        void ModifyDataOnDownKey()
+        {
+            try
+            {
+                // point_cloud (1)_pos.bytes 파일을 엽니다.
+                using (FileStream fs = new FileStream("F:\\UnityGaussianSplatting\\projects\\GaussianExample\\Assets\\GaussianAssets\\" + m_bytesFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite))
+                {
+                    fs.Seek(m_offSet, SeekOrigin.Begin);
+
+
+                    for (int i = 0; i < m_dataSize; i += 4)
+                    {
+                        ModifyFloatData(floatData, i / 4, -1);
+
+                        // 수정된 실수를 다시 바이트 배열로 변환합니다.
+                        byte[] newData = BitConverter.GetBytes(floatData[i / 4]);
+
+                        // 파일의 해당 위치에 수정된 데이터를 씁니다.
+                        fs.Seek(m_offSet + i, SeekOrigin.Begin);
+                        fs.Write(newData, 0, 4);
+                    }
+                    fs.Flush();
+                    
+                }
+                AssetDatabase.Refresh();
+                Debug.Log("Data modified successfully.");
+
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("An error occurred while modifying data: " + ex.Message);
+            }
+        }*/
+
+        /*void ModifyDataOnKeyPress()
+        {
+            Debug.Log(floatData[n]);
+            n++;
+        }*/
+
+        /*void ModifyFloatData(float[] floatData, int index, float value)
+        {
+            if (index >= 0 && index < floatData.Length)
+            {
+                floatData[index] += value;
+            }
+            else
+            {
+                Debug.LogError("Index out of range.");
+            }
+        }*/
+
+        // 수정할 새로운 데이터를 생성하는 메서드
+
+
         public void Update()
         {
-            var curHash = m_Asset ? m_Asset.dataHash : new Hash128();
-            if (m_PrevAsset != m_Asset || m_PrevHash != curHash)
+            Stopwatch stopwatch = new Stopwatch(); // Stopwatch 인스턴스 생성
+            stopwatch.Start(); // 시간 측정 시작
+            DisposeResourcesForAsset();
+            CreateResourcesForAsset();
+            stopwatch.Stop(); // 시간 측정 종료
+
+            /*// 실행 시간을 로그에 출력
+            UnityEngine.Debug.Log("AssetUpdate 실행 시간: " + stopwatch.ElapsedTicks + "00ns");
+            string logPath = "F:\\UnityGaussianSplatting\\projects\\GaussianExample\\Assets\\GaussianAssets\\/AssetUpdateLog.txt";
+            using (StreamWriter writer = new StreamWriter(logPath, true)) // 파일이 존재하면 끝에 추가
             {
-                m_PrevAsset = m_Asset;
-                m_PrevHash = curHash;
-                DisposeResourcesForAsset();
-                CreateResourcesForAsset();
-            }
+                writer.WriteLine(stopwatch.ElapsedTicks);
+            }*/
         }
 
         public void ActivateCamera(int index)
@@ -922,12 +1024,12 @@ namespace GaussianSplatting.Runtime
         {
             if (newSplatCount <= 0 || newSplatCount > GaussianSplatAsset.kMaxSplats)
             {
-                Debug.LogError($"Invalid new splat count: {newSplatCount}");
+                UnityEngine.Debug.LogError($"Invalid new splat count: {newSplatCount}");
                 return;
             }
             if (asset.chunkData != null)
             {
-                Debug.LogError("Only splats with VeryHigh quality can be resized");
+                UnityEngine.Debug.LogError("Only splats with VeryHigh quality can be resized");
                 return;
             }
             if (newSplatCount == splatCount)

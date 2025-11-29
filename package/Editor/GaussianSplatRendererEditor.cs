@@ -72,8 +72,7 @@ namespace GaussianSplatting.Editor
             m_PropShaderComposite = serializedObject.FindProperty("m_ShaderComposite");
             m_PropShaderDebugPoints = serializedObject.FindProperty("m_ShaderDebugPoints");
             m_PropShaderDebugBoxes = serializedObject.FindProperty("m_ShaderDebugBoxes");
-            m_PropCSSplatUtilities = serializedObject.FindProperty("m_CSSplatUtilities");
-
+            m_PropCSSplatUtilities = serializedObject.FindProperty("m_CSSplatUtilities"); 
             s_AllEditors.Add(this);
         }
 
